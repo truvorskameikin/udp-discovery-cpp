@@ -109,9 +109,6 @@ void peer_udp_broadcast_discovery() {
   udpdiscovery::Peer peer1;
   peer1.Start(peer_parameters, "peer 1");
 
-  // TODO: Understand why do we need this timeout.
-  udpdiscovery::impl::SleepFor(1000);
-
   udpdiscovery::Peer peer2;
   peer2.Start(peer_parameters, "peer 2");
 
@@ -147,9 +144,6 @@ void peer_udp_multicast_discovery() {
   udpdiscovery::Peer peer1;
   peer1.Start(peer_parameters, "peer 1");
 
-  // TODO: Understand why do we need this timeout.
-  udpdiscovery::impl::SleepFor(1000);
-
   udpdiscovery::Peer peer2;
   peer2.Start(peer_parameters, "peer 2");
 
@@ -182,9 +176,6 @@ void peer_change_user_data() {
 
   udpdiscovery::Peer peer1;
   peer1.Start(peer_parameters, "peer 1");
-
-  // TODO: Understand why do we need this timeout.
-  udpdiscovery::impl::SleepFor(1000);
 
   udpdiscovery::Peer peer2;
   peer2.Start(peer_parameters, "peer 2");
@@ -219,9 +210,6 @@ void peer_disappear() {
 
   udpdiscovery::Peer peer1;
   peer1.Start(peer_parameters, "peer 1");
-
-  // TODO: Understand why do we need this timeout.
-  udpdiscovery::impl::SleepFor(1000);
 
   udpdiscovery::Peer peer2;
   peer2.Start(peer_parameters, "peer 2");
@@ -260,9 +248,6 @@ void peer_V0_V1_discover() {
 
   udpdiscovery::Peer peer1;
   peer1.Start(peer_parameters1, "peer 1");
-
-  // TODO: Understand why do we need this timeout.
-  udpdiscovery::impl::SleepFor(1000);
 
   udpdiscovery::PeerParameters peer_parameters2 = peer_parameters1;
   peer_parameters2.set_supported_protocol_versions(
