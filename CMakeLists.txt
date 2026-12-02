@@ -18,6 +18,11 @@ set(LIB_HEADERS
 	udp_discovery_protocol_version.hpp)
 
 add_library(udp-discovery STATIC ${LIB_SOURCES} ${LIB_HEADERS})
+
+if(WIN32)
+	target_link_libraries(udp-discovery ws2_32 iphlpapi)
+endif(WIN32)
+
 set_property(TARGET udp-discovery PROPERTY CXX_STANDARD 98)
 
 if(UNIX)
