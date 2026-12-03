@@ -90,9 +90,42 @@ static bool IsRightTime(long last_action_time, long now_time, long timeout,
   return false;
 }
 
-static uint32_t MakeRandomId() {
-  srand((unsigned int)time(0));
-  return (uint32_t)rand();
+// The finaliser of MurmurHash3: every input bit changes about half of the
+// output bits.
+static uint32_t Mix32(uint32_t h) {
+  h ^= h >> 16;
+  h *= 0x85ebca6bu;
+  h ^= h >> 13;
+  h *= 0xc2b2ae35u;
+  h ^= h >> 16;
+  return h;
+}
+
+// The id only has to differ from the ids of the other peers, which a peer
+// tells apart from its own packets by it. It mixes the time with a sub-second
+// resolution, the process id, the address of the peer and a counter: peers
+// started in the same second, in one process or in several, get different
+// ids. The seed of rand() is left to the application.
+static uint32_t MakeRandomId(const void* peer) {
+  static uint32_t counter = 0;
+  uint32_t id = Mix32((uint32_t)time(0));
+#if defined(_WIN32)
+  LARGE_INTEGER now;
+  QueryPerformanceCounter(&now);
+  id = Mix32(id ^ (uint32_t)now.LowPart);
+  id = Mix32(id ^ (uint32_t)now.HighPart);
+  id = Mix32(id ^ (uint32_t)GetCurrentProcessId());
+#else
+  struct timeval now;
+  gettimeofday(&now, 0);
+  id = Mix32(id ^ (uint32_t)now.tv_usec);
+  id = Mix32(id ^ (uint32_t)getpid());
+#endif
+  size_t address = (size_t)peer;
+  id = Mix32(id ^ (uint32_t)address);
+  id = Mix32(id ^ (uint32_t)(address >> 16 >> 16));
+  id = Mix32(id ^ ++counter);
+  return id;
 }
 
 namespace udpdiscovery {
@@ -257,7 +290,7 @@ class PeerEnv : public PeerEnvInterface {
 
     InitSockets();
 
-    peer_id_ = MakeRandomId();
+    peer_id_ = MakeRandomId(this);
 
     sock_ = socket(AF_INET, SOCK_DGRAM, 0);
     if (sock_ == kInvalidSocket) {
