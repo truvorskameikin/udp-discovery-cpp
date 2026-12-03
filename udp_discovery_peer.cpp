@@ -53,6 +53,98 @@ static void InitSockets() {
 #endif
 }
 
+// network interfaces
+#if defined(_WIN32)
+#include <iphlpapi.h>
+#if defined(_MSC_VER)
+#pragma comment(lib, "iphlpapi.lib")
+#endif
+#elif !defined(__ANDROID__) || __ANDROID_API__ >= 24
+#include <ifaddrs.h>
+#include <net/if.h>
+#define UDP_DISCOVERY_HAS_GETIFADDRS
+#endif
+#include <stdint.h>
+
+#include <algorithm>
+
+static void AddBroadcastAddress(uint32_t ip, uint32_t mask,
+                                std::vector<uint32_t>& result) {
+  // 169.254.0.0/16 is what an interface without a configured network gets.
+  if ((ip & 0xFFFF0000u) == 0xA9FE0000u || (ip & 0xFF000000u) == 0x7F000000u)
+    return;
+  // A /31 or /32 is a point-to-point link: it has no broadcast address.
+  if (mask == 0 || ~mask < 3u) return;
+
+  uint32_t broadcast = ip | ~mask;
+  if (std::find(result.begin(), result.end(), broadcast) == result.end())
+    result.push_back(broadcast);
+}
+
+// Directed broadcast address (host byte order) of every IPv4 network the
+// host is on: interfaces that are up and can broadcast, without loopback,
+// point-to-point links (PPP, VPN tunnels) and link-local addresses.
+static void ListBroadcastAddresses(std::vector<uint32_t>& result) {
+  result.clear();
+
+#if defined(_WIN32)
+  ULONG size = 16384;
+  std::vector<char> buffer;
+  ULONG ret = ERROR_BUFFER_OVERFLOW;
+  for (int attempt = 0; attempt < 3 && ret == ERROR_BUFFER_OVERFLOW;
+       ++attempt) {
+    buffer.resize(size);
+    ret = GetAdaptersAddresses(AF_INET,
+                               GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST |
+                                   GAA_FLAG_SKIP_DNS_SERVER |
+                                   GAA_FLAG_SKIP_FRIENDLY_NAME,
+                               NULL, (PIP_ADAPTER_ADDRESSES)&buffer[0], &size);
+  }
+  if (ret != NO_ERROR) return;
+
+  for (PIP_ADAPTER_ADDRESSES a = (PIP_ADAPTER_ADDRESSES)&buffer[0]; a;
+       a = a->Next) {
+    if (a->OperStatus != IfOperStatusUp) continue;
+    // IF_TYPE_PROP_VIRTUAL: layer 3 tunnels such as Wintun (WireGuard).
+    if (a->IfType == IF_TYPE_SOFTWARE_LOOPBACK || a->IfType == IF_TYPE_PPP ||
+        a->IfType == IF_TYPE_TUNNEL || a->IfType == IF_TYPE_PROP_VIRTUAL)
+      continue;
+
+    for (PIP_ADAPTER_UNICAST_ADDRESS u = a->FirstUnicastAddress; u;
+         u = u->Next) {
+      if (!u->Address.lpSockaddr || u->Address.lpSockaddr->sa_family != AF_INET)
+        continue;
+      uint32_t ip =
+          ntohl(((sockaddr_in*)u->Address.lpSockaddr)->sin_addr.s_addr);
+      unsigned int prefix = u->OnLinkPrefixLength;
+      uint32_t mask =
+          (prefix == 0)
+              ? 0
+              : (prefix >= 32 ? 0xFFFFFFFFu : ~((1u << (32 - prefix)) - 1u));
+      AddBroadcastAddress(ip, mask, result);
+    }
+  }
+#elif defined(UDP_DISCOVERY_HAS_GETIFADDRS)
+  struct ifaddrs* interfaces = 0;
+  if (getifaddrs(&interfaces) != 0) return;
+
+  for (struct ifaddrs* i = interfaces; i; i = i->ifa_next) {
+    if (!i->ifa_addr || i->ifa_addr->sa_family != AF_INET || !i->ifa_netmask)
+      continue;
+    unsigned int flags = i->ifa_flags;
+    if (!(flags & IFF_UP) || !(flags & IFF_RUNNING) || !(flags & IFF_BROADCAST))
+      continue;
+    if (flags & (IFF_LOOPBACK | IFF_POINTOPOINT)) continue;
+
+    uint32_t ip = ntohl(((sockaddr_in*)i->ifa_addr)->sin_addr.s_addr);
+    uint32_t mask = ntohl(((sockaddr_in*)i->ifa_netmask)->sin_addr.s_addr);
+    AddBroadcastAddress(ip, mask, result);
+  }
+
+  freeifaddrs(interfaces);
+#endif
+}
+
 static void SetSocketTimeout(SocketType sock, int param, int timeout_ms) {
 #if defined(_WIN32)
   setsockopt(sock, SOL_SOCKET, param, (const char*)&timeout_ms,
@@ -595,23 +687,29 @@ class PeerEnv : public PeerEnvInterface {
       return;
     }
 
-    sockaddr_in addr;
-    memset((char*)&addr, 0, sizeof(sockaddr_in));
-
+    std::vector<uint32_t> destinations;
     if (parameters_.can_use_broadcast()) {
+      // The limited broadcast 255.255.255.255 leaves through one interface
+      // only, the one the system picks (on Windows the lowest metric, often
+      // a VPN or virtual adapter): send a directed broadcast on each network
+      // instead. Receivers listen on INADDR_ANY and accept both. The limited
+      // broadcast stays as the fallback when no interface qualifies.
+      ListBroadcastAddresses(destinations);
+      if (destinations.empty()) destinations.push_back(INADDR_BROADCAST);
+    }
+    if (parameters_.can_use_multicast())
+      destinations.push_back(parameters_.multicast_group_address());
+
+    for (size_t i = 0; i < destinations.size(); ++i) {
+      sockaddr_in addr;
+      memset((char*)&addr, 0, sizeof(sockaddr_in));
       addr.sin_family = AF_INET;
       addr.sin_port = htons(parameters_.port());
-      addr.sin_addr.s_addr = htonl(INADDR_BROADCAST);
-    }
+      addr.sin_addr.s_addr = htonl(destinations[i]);
 
-    if (parameters_.can_use_multicast()) {
-      addr.sin_family = AF_INET;
-      addr.sin_port = htons(parameters_.port());
-      addr.sin_addr.s_addr = htonl(parameters_.multicast_group_address());
+      sendto(sock_, packet_data.data(), packet_data.size(), 0,
+             (struct sockaddr*)&addr, sizeof(sockaddr_in));
     }
-
-    sendto(sock_, packet_data.data(), packet_data.size(), 0,
-           (struct sockaddr*)&addr, sizeof(sockaddr_in));
   }
 
  private:

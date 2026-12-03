@@ -18,6 +18,11 @@ set(LIB_HEADERS
 	udp_discovery_protocol_version.hpp)
 
 add_library(udp-discovery STATIC ${LIB_SOURCES} ${LIB_HEADERS})
+
+if(WIN32)
+	target_link_libraries(udp-discovery ws2_32 iphlpapi)
+endif(WIN32)
+
 set_property(TARGET udp-discovery PROPERTY CXX_STANDARD 98)
 
 if(UNIX)
@@ -65,6 +70,9 @@ if(BUILD_TEST)
 
 	add_executable(udp-discovery-peer-e2e-test udp_discovery_protocol.cpp udp_discovery_peer.cpp udp_discovery_peer_e2e_test.cpp)
 	set_property(TARGET udp-discovery-peer-e2e-test PROPERTY CXX_STANDARD 98)
+	if(WIN32)
+		target_link_libraries(udp-discovery-peer-e2e-test ws2_32 iphlpapi)
+	endif(WIN32)
 	add_test(udp-discovery-peer-e2e-test udp-discovery-peer-e2e-test)
 endif()
 
