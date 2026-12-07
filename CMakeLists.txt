@@ -8,10 +8,13 @@ option(BUILD_TEST "Build test." ON)
 
 set(LIB_SOURCES
 	udp_discovery_ip_port.cpp
+	udp_discovery_network_interfaces.cpp
 	udp_discovery_peer.cpp
 	udp_discovery_protocol.cpp)
 set(LIB_HEADERS
 	udp_discovery_ip_port.hpp
+	udp_discovery_network_interface.hpp
+	udp_discovery_network_interfaces.hpp
 	udp_discovery_peer.hpp
 	udp_discovery_peer_parameters.hpp
 	udp_discovery_protocol.hpp
@@ -68,7 +71,7 @@ if(BUILD_TEST)
 	set_property(TARGET udp-discovery-protocol-test PROPERTY CXX_STANDARD 98)
 	add_test(udp-discovery-protocol-test udp-discovery-protocol-test)
 
-	add_executable(udp-discovery-peer-e2e-test udp_discovery_protocol.cpp udp_discovery_peer.cpp udp_discovery_peer_e2e_test.cpp)
+	add_executable(udp-discovery-peer-e2e-test udp_discovery_network_interfaces.cpp udp_discovery_protocol.cpp udp_discovery_peer.cpp udp_discovery_peer_e2e_test.cpp)
 	set_property(TARGET udp-discovery-peer-e2e-test PROPERTY CXX_STANDARD 98)
 	if(WIN32)
 		target_link_libraries(udp-discovery-peer-e2e-test ws2_32 iphlpapi)

@@ -38,10 +38,11 @@ Also it is possible to just add implementation files to a project and use the bu
 <pre>
 udp_discovery_peer.cpp
 udp_discovery_ip_port.cpp
+udp_discovery_network_interfaces.cpp
 udp_discovery_protocol.cpp
 </pre>
 
-This library has no dependencies.
+This library has no dependencies. On Windows it links with the system libraries ws2_32 and iphlpapi.
 
 <a name="how_to_use"/>
 
