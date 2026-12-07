@@ -3,9 +3,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
 #include <iostream>
 #include <vector>
 
+#include "udp_discovery_network_interfaces.hpp"
 #include "udp_discovery_protocol.hpp"
 
 // sockets
@@ -595,23 +597,35 @@ class PeerEnv : public PeerEnvInterface {
       return;
     }
 
-    sockaddr_in addr;
-    memset((char*)&addr, 0, sizeof(sockaddr_in));
-
+    std::vector<uint32_t> destinations;
     if (parameters_.can_use_broadcast()) {
+      // The limited broadcast 255.255.255.255 leaves through one interface
+      // only, the one the system picks (on Windows the lowest metric, often
+      // a VPN or virtual adapter): send a directed broadcast on each network
+      // instead. Receivers listen on INADDR_ANY and accept both. The limited
+      // broadcast stays as the fallback when no interface qualifies.
+      std::vector<NetworkInterface> interfaces = EnumBroadcastInterfaces();
+      for (size_t i = 0; i < interfaces.size(); ++i) {
+        uint32_t broadcast = interfaces[i].broadcast_address();
+        if (std::find(destinations.begin(), destinations.end(), broadcast) ==
+            destinations.end())
+          destinations.push_back(broadcast);
+      }
+      if (destinations.empty()) destinations.push_back(INADDR_BROADCAST);
+    }
+    if (parameters_.can_use_multicast())
+      destinations.push_back(parameters_.multicast_group_address());
+
+    for (size_t i = 0; i < destinations.size(); ++i) {
+      sockaddr_in addr;
+      memset((char*)&addr, 0, sizeof(sockaddr_in));
       addr.sin_family = AF_INET;
       addr.sin_port = htons(parameters_.port());
-      addr.sin_addr.s_addr = htonl(INADDR_BROADCAST);
-    }
+      addr.sin_addr.s_addr = htonl(destinations[i]);
 
-    if (parameters_.can_use_multicast()) {
-      addr.sin_family = AF_INET;
-      addr.sin_port = htons(parameters_.port());
-      addr.sin_addr.s_addr = htonl(parameters_.multicast_group_address());
+      sendto(sock_, packet_data.data(), packet_data.size(), 0,
+             (struct sockaddr*)&addr, sizeof(sockaddr_in));
     }
-
-    sendto(sock_, packet_data.data(), packet_data.size(), 0,
-           (struct sockaddr*)&addr, sizeof(sockaddr_in));
   }
 
  private:
