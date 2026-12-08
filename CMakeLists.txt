@@ -41,10 +41,6 @@ if(BUILD_EXAMPLE)
 		set(DISCOVERY_EXAMPLE_LIBS ${DISCOVERY_EXAMPLE_LIBS} rt)
 	endif()
 
-	if(WIN32)
-		set(DISCOVERY_EXAMPLE_LIBS ${DISCOVERY_EXAMPLE_LIBS} Ws2_32)
-	endif(WIN32)
-
 	add_executable(udp-discovery-example ${DISCOVERY_EXAMPLE_SOURCES})
 	target_link_libraries(udp-discovery-example ${DISCOVERY_EXAMPLE_LIBS})
 	set_property(TARGET udp-discovery-example PROPERTY CXX_STANDARD 98)
@@ -61,7 +57,7 @@ if(BUILD_TOOL)
 
 	add_executable(udp-discovery-tool ${DISCOVERY_TOOL_SOURCES})
 	target_link_libraries(udp-discovery-tool ${DISCOVERY_TOOL_LIBS})
-	set_property(TARGET udp-discovery-example PROPERTY CXX_STANDARD 98)
+	set_property(TARGET udp-discovery-tool PROPERTY CXX_STANDARD 98)
 endif()
 
 if(BUILD_TEST)

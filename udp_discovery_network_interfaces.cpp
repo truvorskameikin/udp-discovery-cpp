@@ -26,7 +26,8 @@ namespace {
 #if defined(_WIN32) || defined(UDP_DISCOVERY_HAS_GETIFADDRS)
 void AddInterface(const std::string& name, uint32_t ip, uint32_t mask,
                   std::vector<NetworkInterface>& result) {
-  // 169.254.0.0/16 is what an interface without a configured network gets.
+  // Skip link-local 169.254.0.0/16 (what an interface without a configured
+  // network gets) and loopback 127.0.0.0/8.
   if ((ip & 0xFFFF0000u) == 0xA9FE0000u || (ip & 0xFF000000u) == 0x7F000000u)
     return;
   // No address yet, and a /31 or /32, which is a point-to-point link: no
